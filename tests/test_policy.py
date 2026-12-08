@@ -70,29 +70,50 @@ class TestBaseline(unittest.TestCase):
         self.assertNotIn("automerge", rule,
                          "infra rule inherits top-level automerge=false")
 
-    def test_no_automerge_anywhere(self):
+    def test_automerge_policy(self):
         self.assertIs(CFG["automerge"], False)
-        self.assertIs(CFG["platformAutomerge"], False)
-        for key, value in walk(CFG):
-            if key in ("automerge", "platformAutomerge"):
-                self.assertIs(value, False,
-                              "%s must be exactly false everywhere" % key)
+        self.assertIs(CFG["platformAutomerge"], True)
+        self.assertEqual(CFG["automergeType"], "pr")
+        self.assertEqual(CFG["automergeStrategy"], "squash")
 
-    def test_major_rule_manual_approval_no_automerge(self):
-        majors = [r for r in CFG["packageRules"]
-                  if "major" in r.get("matchUpdateTypes", [])]
+        automerge_rules = [r for r in CFG["packageRules"] if r.get("automerge") is True]
+        self.assertEqual(len(automerge_rules), 1)
+        am = automerge_rules[0]
+        self.assertEqual(am["matchBaseBranches"], ["develop"])
+        self.assertEqual(am["matchUpdateTypes"], ["patch", "minor"])
+        self.assertEqual(am["matchCurrentVersion"], "!/^0\\./")
+        self.assertEqual(am["matchJsonata"], ["$not(isVulnerabilityAlert = true)"])
+        self.assertIs(am["dependencyDashboardApproval"], False)
+        self.assertEqual(am["groupName"], "non-major dependencies")
+
+    def test_major_and_sperrliste_manual_approval_no_automerge(self):
+        rules = CFG["packageRules"]
+        am_idx = next(i for i, r in enumerate(rules) if r.get("automerge") is True)
+
+        majors = [r for r in rules if "major" in r.get("matchUpdateTypes", [])]
         self.assertTrue(majors, "major rule missing")
         for rule in majors:
             self.assertIs(rule.get("dependencyDashboardApproval"), True)
             self.assertIs(rule.get("automerge"), False)
+            self.assertGreater(rules.index(rule), am_idx, "major rule must override automerge")
+
+        docker_rules = [r for r in rules if r.get("matchManagers") == ["dockerfile", "docker-compose"] and "automerge" in r]
+        self.assertEqual(len(docker_rules), 1)
+        self.assertIs(docker_rules[0]["dependencyDashboardApproval"], True)
+        self.assertIs(docker_rules[0]["automerge"], False)
+        self.assertGreater(rules.index(docker_rules[0]), am_idx)
+
+        sperrliste_rules = [r for r in rules if "typescript" in r.get("matchPackageNames", [])]
+        self.assertEqual(len(sperrliste_rules), 1)
+        for pkg in ("typescript", "vite", "symfony/yaml", "bnomei/kirby-mcp", "concurrently", "php"):
+            self.assertIn(pkg, sperrliste_rules[0]["matchPackageNames"])
+        self.assertIs(sperrliste_rules[0]["dependencyDashboardApproval"], True)
+        self.assertIs(sperrliste_rules[0]["automerge"], False)
+        self.assertGreater(rules.index(sperrliste_rules[0]), am_idx)
 
 
-class TestDashboardOnly(unittest.TestCase):
-    """Renovate must never open a branch/PR without a dashboard approval."""
-
-    ALL_UPDATE_TYPES = ["major", "minor", "patch", "pin", "pinDigest", "digest",
-                        "lockFileMaintenance", "rollback", "bump",
-                        "replacement"]
+class TestDashboardGuards(unittest.TestCase):
+    """Non-patch/minor updates, lockfiles, security, majors and Sperrliste stay approval-gated."""
 
     def test_global_approval_and_no_config_migration(self):
         self.assertIs(CFG["dependencyDashboard"], True)
@@ -103,21 +124,6 @@ class TestDashboardOnly(unittest.TestCase):
         lfm = CFG["lockFileMaintenance"]
         self.assertIs(lfm["dependencyDashboardApproval"], True)
         self.assertIs(lfm["automerge"], False)
-
-    def test_no_approval_opt_out_anywhere(self):
-        for key, value in walk(CFG):
-            if key == "dependencyDashboardApproval":
-                self.assertIs(value, True,
-                              "dependencyDashboardApproval must be true everywhere")
-
-    def test_last_rule_requires_approval_for_every_update_type(self):
-        last = CFG["packageRules"][-1]
-        self.assertEqual(last["matchUpdateTypes"], self.ALL_UPDATE_TYPES)
-        self.assertIs(last["dependencyDashboardApproval"], True)
-        self.assertIs(last["automerge"], False)
-        self.assertEqual(set(last) - {"description"},
-                         {"matchUpdateTypes", "dependencyDashboardApproval",
-                          "automerge"})
 
 
 class TestSecurityExceptions(unittest.TestCase):
@@ -136,11 +142,12 @@ class TestSecurityExceptions(unittest.TestCase):
         self.assertEqual(va["labels"], ["dependencies", "security"])
 
     def test_no_rule_silently_enables_automerge_for_security(self):
-        # security rules must also keep automerge off; walk() covers this,
-        # here we additionally check every packageRule explicitly.
         for rule in CFG["packageRules"]:
-            if "automerge" in rule:
-                self.assertIs(rule["automerge"], False)
+            if rule.get("automerge") is True:
+                self.assertEqual(
+                    rule.get("matchJsonata"),
+                    ["$not(isVulnerabilityAlert = true)"],
+                )
 
 
 class TestValidationWorkflow(unittest.TestCase):

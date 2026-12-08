@@ -19,7 +19,9 @@
   "dependencyDashboard": true,
   "dependencyDashboardApproval": true,
   "automerge": false,
-  "platformAutomerge": false,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "platformAutomerge": true,
   "configMigration": false,
   "ignoreTests": false,
   "osvVulnerabilityAlerts": true,
@@ -65,12 +67,21 @@
   },
   "packageRules": [
     {
-      "description": "Major upgrades require manual approval in the Dependency Dashboard",
-      "matchUpdateTypes": [
-        "major"
+      "description": "Auto-merge green non-0.x patch and minor updates on develop (batched)",
+      "matchBaseBranches": [
+        "develop"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false
+      "matchUpdateTypes": [
+        "patch",
+        "minor"
+      ],
+      "matchCurrentVersion": "!/^0\\./",
+      "matchJsonata": [
+        "$not(isVulnerabilityAlert = true)"
+      ],
+      "dependencyDashboardApproval": false,
+      "automerge": true,
+      "groupName": "non-major dependencies"
     },
     {
       "description": "Low-noise: batch compatible CI and infrastructure updates",
@@ -109,18 +120,35 @@
       "enabled": false
     },
     {
-      "description": "Manual-only: every update type waits for an explicit Dependency Dashboard approval (no automatic branches or PRs); keep as the last preset rule",
+      "description": "Sperrliste: Docker image pins and Dockerfile/Compose updates require manual approval",
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Sperrliste: blocked packages and PHP pins require manual approval",
+      "matchPackageNames": [
+        "typescript",
+        "vite",
+        "symfony/yaml",
+        "bnomei/kirby-mcp",
+        "concurrently",
+        "php",
+        "shivammathur/setup-php",
+        "spatie/laravel-activitylog",
+        "bezhanSalleh/filament-logger",
+        "openapi-typescript"
+      ],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "description": "Major upgrades require manual approval in the Dependency Dashboard",
       "matchUpdateTypes": [
-        "major",
-        "minor",
-        "patch",
-        "pin",
-        "pinDigest",
-        "digest",
-        "lockFileMaintenance",
-        "rollback",
-        "bump",
-        "replacement"
+        "major"
       ],
       "dependencyDashboardApproval": true,
       "automerge": false
