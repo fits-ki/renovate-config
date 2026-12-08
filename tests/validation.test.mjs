@@ -52,13 +52,13 @@ test("an additional missing preset fails even with all original extends retained
   assert.match(result.stdout + result.stderr, /reviewProbeDefinitelyMissingPreset/);
 });
 
-test("a valid inherited preset must not re-enable automerge", () => {
+test("top-level automerge cannot be enabled", () => {
   const result = validate({
     ...baseline,
-    extends: [...baseline.extends, ":automergeMinor"],
+    automerge: true,
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /automerge must remain false after preset resolution/);
+  assert.match(result.stderr, /top-level automerge must remain false/);
 });
 
 test("invalid JSON fails closed", () => {

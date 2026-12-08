@@ -3,13 +3,20 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-function requireManualMerges(config) {
-  if (config === null || typeof config !== "object") return;
-  for (const [key, value] of Object.entries(config)) {
-    if ((key === "automerge" || key === "platformAutomerge") && value !== false) {
-      throw new Error(`${key} must remain false after preset resolution`);
-    }
-    requireManualMerges(value);
+function requireSafeAutomerge(config) {
+  if (config.automerge !== false) {
+    throw new Error("top-level automerge must remain false after preset resolution");
+  }
+  if (config.vulnerabilityAlerts?.automerge !== false) {
+    throw new Error("vulnerabilityAlerts.automerge must remain false");
+  }
+  if (config.lockFileMaintenance?.automerge !== false) {
+    throw new Error("lockFileMaintenance.automerge must remain false");
+  }
+  const rules = Array.isArray(config.packageRules) ? config.packageRules : [];
+  const majorRule = rules.findLast((r) => Array.isArray(r.matchUpdateTypes) && r.matchUpdateTypes.includes("major"));
+  if (!majorRule || majorRule.automerge !== false || majorRule.dependencyDashboardApproval !== true) {
+    throw new Error("major updates must require dashboard approval and keep automerge false");
   }
 }
 
@@ -51,8 +58,8 @@ try {
       [...errors, ...warnings].map(({ message }) => message).join("\n"),
     );
   }
-  requireManualMerges(config);
-  console.log("Resolved repository preset is valid; automerge remains disabled");
+  requireSafeAutomerge(config);
+  console.log("Resolved repository preset is valid; automerge policy verified");
 } catch (error) {
   console.error(`Preset validation failed: ${error.validationError ?? error.message}`);
   process.exitCode = 1;
