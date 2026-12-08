@@ -28,15 +28,17 @@ all consuming repositories on their next Renovate run.
 - All dependency PRs target `develop` only (`baseBranchPatterns`).
 - Routine updates run Mondays 00:00-08:00 Europe/Berlin; `updateNotScheduled: false`
   blocks routine branch updates outside the window.
-- `automerge: false` everywhere — the top-level `false` is inherited by every
-  rule, with an explicit `automerge: false` additionally set on the
-  major-update rule and on vulnerability alerts — so every merge is a
-  manual, reviewed decision.
+- `automerge: false` at top level, with `platformAutomerge: true`,
+  `automergeType: "pr"`, and `automergeStrategy: "squash"`:
+  non-`0.x` `patch` and `minor` updates on `develop` (excluding
+  `vulnerabilityAlerts`, `dockerfile`/`docker-compose`, and Sperrliste packages)
+  opt out of `dependencyDashboardApproval`, batch into `"non-major dependencies"`,
+  and auto-merge once all checks (`minimumReleaseAge: 3 days`, CI) are green.
 - `ignoreTests: false` keeps CI signal on dependency updates.
 - `minimumReleaseAge: 3 days` and `internalChecksFilter: strict` hold back
   freshly published releases (supply-chain margin; with the weekly cadence the
   extra delay is negligible).
-- `platformAutomerge: false`, `ignoreUnstable: true` (explicit), `ignoreScripts`
+- `ignoreUnstable: true` (explicit), `ignoreScripts`
   and `ignorePlugins` (no install-time scripts/plugins during updates),
   `semanticCommits` for conventional-commit PR titles, `pinDigests: true`
   globally (Docker images and GitHub Actions pinned to digests),
@@ -47,14 +49,13 @@ all consuming repositories on their next Renovate run.
   (throttles parallel Renovate bursts to protect the 10-slot `vps-dev-runner` pool).
 - `dependencyDashboard: true` — the dashboard issue is the control surface for
   pending and approval-gated updates.
-- **Dashboard-only (manual-first):** `dependencyDashboardApproval: true` at top
-  level, inside `lockFileMaintenance` and inside `vulnerabilityAlerts`, plus a
-  final package rule that requires approval for every update type (`major`,
-  `minor`, `patch`, `pin`, `pinDigest`, `digest`, `lockFileMaintenance`,
-  `rollback`, `bump`, `replacement`). Renovate creates no branch or PR on its
-  own; it only lists updates under "Pending Approval" in the Dependency
-  Dashboard. A branch/PR is created only after its checkbox is ticked there.
-  Repositories must not set `dependencyDashboardApproval: false` in local rules.
+- **Approval-gated by default, auto-merge for safe non-majors:**
+  `dependencyDashboardApproval: true` at top level, inside `lockFileMaintenance`,
+  and inside `vulnerabilityAlerts`. Only non-`0.x` `patch`/`minor` updates on
+  `develop` (outside Sperrliste, Docker, and security alerts) create batched PRs
+  automatically and squash-merge when green. Majors, `0.x` updates, pins,
+  lockfile maintenance, security alerts, Docker updates, and Sperrliste packages
+  remain in "Pending Approval" until ticked in the Dependency Dashboard.
 - `configMigration: false` — no automatic config-migration PRs.
 - `osvVulnerabilityAlerts: true` adds the OSV feed next to GitHub's advisory data.
 - `pinDigests: true` pins actions and Docker references to digests; keep
@@ -64,31 +65,21 @@ all consuming repositories on their next Renovate run.
 - PR labels: `dependencies` on all PRs, `dependencies` + `security` on
   vulnerability PRs.
 
-### Manual pilot — no automerge profile is active
-
-There is deliberately **no** active automerge opt-in profile yet. A future
-opt-in for a repository requires all of: verified branch protection on
-`develop`, a required merge-gate check that stays green, two successful
-routine cycles proving CI reliability, resolved local grouping/approval
-rules, and an explicit opt-in in that repository. Until then every merge
-stays manual.
-
-### Preset release flow
-
-`develop` -> `main` remains a separately approved release step; nothing here
-changes deployments, tariffs or repository protection settings.
-
 ### Package rules in the preset
 
-1. **Major updates** require manual approval in the Dependency Dashboard
-   (`dependencyDashboardApproval`).
+1. **Non-major auto-merge (`develop`)**: non-`0.x` `patch` and `minor` updates
+   (excluding security alerts) batch into `non-major dependencies` with
+   `dependencyDashboardApproval: false` and `automerge: true`.
 2. **CI and infrastructure batch**: compatible (non-major) updates from
    `github-actions`, `dockerfile` and `docker-compose` managers are
-   grouped into one `CI and infrastructure` PR, excluding anything disabled,
-   approval-gated or vulnerability-driven. Because every update is now
-   approval-gated, this group no longer forms; it is kept for a later opt-in.
-3. **Manual-only catch-all** (must stay last): every update type requires
-   Dependency Dashboard approval and keeps `automerge: false`.
+   grouped into `CI and infrastructure` when not approval-gated.
+3. **Sperrliste & Docker guards**: `dockerfile`/`docker-compose` and blocked
+   packages (`typescript`, `vite`, `symfony/yaml`, `bnomei/kirby-mcp`,
+   `concurrently`, `php`, `shivammathur/setup-php`, `spatie/laravel-activitylog`,
+   `bezhanSalleh/filament-logger`, `openapi-typescript`) require dashboard
+   approval and keep `automerge: false`.
+4. **Major updates** (last): require manual approval in the Dependency Dashboard
+   and keep `automerge: false`.
 
 ## Vulnerability updates — approval required, otherwise ungated
 
