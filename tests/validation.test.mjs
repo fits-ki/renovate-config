@@ -61,6 +61,43 @@ test("top-level automerge cannot be enabled", () => {
   assert.match(result.stderr, /top-level automerge must remain false/);
 });
 
+test("0.x minor guard cannot precede automerge rules", () => {
+  const zeroX = baseline.packageRules.find(
+    (r) => r.matchCurrentVersion === "/^0\\./" && r.matchUpdateTypes?.includes("minor"),
+  );
+  const rest = baseline.packageRules.filter((r) => r !== zeroX);
+  const result = validate({
+    ...baseline,
+    packageRules: [zeroX, ...rest],
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /0\.x minor updates must appear after all automerge rules/);
+});
+
+test("major rule must keep automerge false and dashboard approval true", () => {
+  const result = validate({
+    ...baseline,
+    packageRules: baseline.packageRules.map((r) =>
+      r.matchUpdateTypes?.includes("major") ? { ...r, automerge: true } : r,
+    ),
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /major updates must require dashboard approval and keep automerge false/);
+});
+
+test("Sperrliste rules cannot precede automerge rules", () => {
+  const docker = baseline.packageRules.find(
+    (r) => r.matchManagers?.includes("dockerfile") && r.matchManagers?.includes("docker-compose"),
+  );
+  const rest = baseline.packageRules.filter((r) => r !== docker);
+  const result = validate({
+    ...baseline,
+    packageRules: [docker, ...rest],
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /dockerfile\/docker-compose Sperrliste must appear after all automerge rules/);
+});
+
 test("invalid JSON fails closed", () => {
   const result = validate("{invalid");
   assert.equal(result.status, 1, result.stdout + result.stderr);
