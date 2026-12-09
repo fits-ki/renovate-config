@@ -11,9 +11,9 @@
   ],
   "timezone": "Europe/Berlin",
   "schedule": [
-    "* 0-7 * * 1"
+    "at any time"
   ],
-  "updateNotScheduled": false,
+  "updateNotScheduled": true,
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "dependencyDashboard": true,
@@ -36,16 +36,16 @@
   "labels": [
     "dependencies"
   ],
-  "prHourlyLimit": 1,
-  "prConcurrentLimit": 2,
-  "branchConcurrentLimit": 2,
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 0,
+  "branchConcurrentLimit": 0,
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
       "* 0-6 * * 2"
     ],
-    "dependencyDashboardApproval": true,
-    "automerge": false
+    "dependencyDashboardApproval": false,
+    "automerge": true
   },
   "vulnerabilityAlerts": {
     "enabled": true,
@@ -55,11 +55,11 @@
     "updateNotScheduled": true,
     "minimumReleaseAge": null,
     "groupName": null,
-    "dependencyDashboardApproval": true,
+    "dependencyDashboardApproval": false,
     "prConcurrentLimit": 0,
     "prHourlyLimit": 0,
     "branchConcurrentLimit": 0,
-    "automerge": false,
+    "automerge": true,
     "labels": [
       "dependencies",
       "security"
@@ -67,13 +67,18 @@
   },
   "packageRules": [
     {
-      "description": "Auto-merge green non-0.x patch and minor updates on develop (batched)",
+      "description": "Auto-merge green non-0.x non-major updates on develop (batched)",
       "matchBaseBranches": [
         "develop"
       ],
       "matchUpdateTypes": [
         "patch",
-        "minor"
+        "minor",
+        "pin",
+        "pinDigest",
+        "digest",
+        "bump",
+        "replacement"
       ],
       "matchCurrentVersion": "!/^0\\./",
       "matchJsonata": [
@@ -84,11 +89,12 @@
       "groupName": "non-major dependencies"
     },
     {
-      "description": "Low-noise: batch compatible CI and infrastructure updates",
+      "description": "Low-noise: batch and auto-merge compatible GitHub Actions updates on develop",
+      "matchBaseBranches": [
+        "develop"
+      ],
       "matchManagers": [
-        "github-actions",
-        "dockerfile",
-        "docker-compose"
+        "github-actions"
       ],
       "matchUpdateTypes": [
         "minor",
@@ -98,8 +104,10 @@
         "digest"
       ],
       "matchJsonata": [
-        "$not(enabled = false) and $not(dependencyDashboardApproval = true) and $not(isVulnerabilityAlert = true)"
+        "$not(enabled = false) and $not(isVulnerabilityAlert = true)"
       ],
+      "dependencyDashboardApproval": false,
+      "automerge": true,
       "groupName": "CI and infrastructure"
     },
     {
@@ -118,6 +126,15 @@
         "fits-ki/ci-workflows"
       ],
       "enabled": false
+    },
+    {
+      "description": "0.x minor updates may contain breaking changes and require manual approval",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "matchCurrentVersion": "/^0\\./",
+      "dependencyDashboardApproval": true,
+      "automerge": false
     },
     {
       "description": "Sperrliste: Docker image pins and Dockerfile/Compose updates require manual approval",
