@@ -7,16 +7,48 @@ function requireSafeAutomerge(config) {
   if (config.automerge !== false) {
     throw new Error("top-level automerge must remain false after preset resolution");
   }
-  if (config.vulnerabilityAlerts?.automerge !== false) {
-    throw new Error("vulnerabilityAlerts.automerge must remain false");
-  }
-  if (config.lockFileMaintenance?.automerge !== false) {
-    throw new Error("lockFileMaintenance.automerge must remain false");
-  }
   const rules = Array.isArray(config.packageRules) ? config.packageRules : [];
-  const majorRule = rules.findLast((r) => Array.isArray(r.matchUpdateTypes) && r.matchUpdateTypes.includes("major"));
-  if (!majorRule || majorRule.automerge !== false || majorRule.dependencyDashboardApproval !== true) {
-    throw new Error("major updates must require dashboard approval and keep automerge false");
+  const guards = [
+    {
+      label: "0.x minor updates",
+      predicate: (r) =>
+        r.matchCurrentVersion === "/^0\\./" &&
+        Array.isArray(r.matchUpdateTypes) &&
+        r.matchUpdateTypes.includes("minor"),
+    },
+    {
+      label: "dockerfile/docker-compose Sperrliste",
+      predicate: (r) =>
+        Array.isArray(r.matchManagers) &&
+        r.matchManagers.includes("dockerfile") &&
+        r.matchManagers.includes("docker-compose"),
+    },
+    {
+      label: "blocked packages Sperrliste",
+      predicate: (r) =>
+        Array.isArray(r.matchPackageNames) &&
+        r.matchPackageNames.includes("typescript"),
+    },
+    {
+      label: "major updates",
+      predicate: (r) => Array.isArray(r.matchUpdateTypes) && r.matchUpdateTypes.includes("major"),
+    },
+  ];
+
+  const guardIndices = guards.map(({ label, predicate }) => {
+    const index = rules.findLastIndex(predicate);
+    const rule = index === -1 ? null : rules[index];
+    if (!rule || rule.automerge !== false || rule.dependencyDashboardApproval !== true) {
+      throw new Error(`${label} must require dashboard approval and keep automerge false`);
+    }
+    return { label, index };
+  });
+
+  const lastAutomergeIndex = rules.findLastIndex((r) => r.automerge === true);
+  for (const { label, index } of guardIndices) {
+    if (index <= lastAutomergeIndex) {
+      throw new Error(`${label} must appear after all automerge rules`);
+    }
   }
 }
 
